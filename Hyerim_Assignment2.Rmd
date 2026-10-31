@@ -1,0 +1,291 @@
+---
+title: "Assignment2"
+author: "Hyerim Kim"
+date: "2026-10-30"
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+header-includes:
+  - \usepackage{fvextra}
+  - \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(ggplot2)
+library(dplyr)
+library(MASS)
+library(lmPerm) # for Permutation Tests
+library(modelsummary) # for coefficient plots
+```
+# Problem 1: Simulation
+
+## Create a simulated dataset in which the outcome is a linear function of a treatment variable and a confounding variable. Fit a linear model for the true data generating process and print the summary table. Then do the following. 
+```{r setting}
+set.seed(1000)
+
+n <- 100 # Set a size of n
+mu <- c(2, 4) # Set the means of X and Z
+vcov <- matrix(c(1, 0.8,
+                 0.8, 1), 2, 2) # variances of 1, covariance of 0.8 between X and Z
+
+design_mat <- mvrnorm(n, mu = mu, Sigma = vcov)
+colnames(design_mat) <- c("X", "Z") # Set the variable names
+
+Y <- -3 + 5 * design_mat[, "X"] + 1.5 * design_mat[, "Z"] + rnorm(n, 0, 2) # The true data generating process
+
+data <- data.frame(X = design_mat[, "X"], Z = design_mat[, "Z"], Y = Y)
+
+true_model <- lm(Y ~ X + Z, data = data) # The true model
+summary(true_model) #The summary table
+```
+
+## (a) Using the true model, demonstrate that the coefficient for your treatment variable follows the central limit theorem. That is, demonstrate that the coefficient's sampling distribution is approximately normal. 
+
+##  The central limit theorem means that the standardized sample mean approaches a standard normal as $n$ grows. The results using the different sizes of $n$ show that when we analyze with larger sample sizes, the sampling distribution of the coefficient of the treatment variable is more normal. The mean of the sampling distribution is close to the true value of the coefficient, and the standard deviation decreases as $n$ increases.
+
+
+```{r 1a}
+sim_n_5 <- function(n = 5) {
+  design_mat <- mvrnorm(n, mu = mu, Sigma = vcov)
+  X <- design_mat[, 1]
+  Z <- design_mat[, 2]
+  Y <- -3 + 5 * X + 1.5 * Z + (rexp(n, rate = 0.5)-2)
+  
+  coef(lm(Y ~ X + Z))["X"]   
+}
+
+set.seed(1000)
+beta_x_n_5 <- replicate(1000, sim_n_5())
+
+mean(beta_x_n_5)   
+sd(beta_x_n_5)     
+
+hist(beta_x_n_5, breaks = 40, freq = FALSE,
+     main = "Sampling distribution of X coefficient",
+     xlab = "Estimated coefficient on X")
+curve(dnorm(x, mean = mean(beta_x_n_5), sd = sd(beta_x_n_5)),
+      add = TRUE, col = "darkblue", lwd = 2)
+abline(v = 5, lty = 2)  
+
+
+
+sim_n_20 <- function(n = 20) {
+  design_mat <- mvrnorm(n, mu = mu, Sigma = vcov)
+  X <- design_mat[, 1]
+  Z <- design_mat[, 2]
+  Y <- -3 + 5 * X + 1.5 * Z + (rexp(n, rate = 0.5)-2)
+  
+  coef(lm(Y ~ X + Z))["X"]   
+}
+
+set.seed(1000)
+beta_x_n_20 <- replicate(1000, sim_n_20())
+
+mean(beta_x_n_20)   
+sd(beta_x_n_20)    
+
+hist(beta_x_n_20, breaks = 40, freq = FALSE,
+     main = "Sampling distribution of X coefficient",
+     xlab = "Estimated coefficient on X")
+curve(dnorm(x, mean = mean(beta_x_n_20), sd = sd(beta_x_n_20)),
+      add = TRUE, col = "darkblue", lwd = 2)
+abline(v = 5, lty = 2)  
+
+sim_n_100 <- function(n = 100) {
+  design_mat <- mvrnorm(n, mu = mu, Sigma = vcov)
+  X <- design_mat[, 1]
+  Z <- design_mat[, 2]
+  Y <- -3 + 5 * X + 1.5 * Z + (rexp(n, rate = 0.5)-2)
+  
+  coef(lm(Y ~ X + Z))["X"]   
+}
+
+set.seed(1000)
+beta_x_n_100 <- replicate(1000, sim_n_100())
+
+mean(beta_x_n_100)   
+sd(beta_x_n_100)     
+
+hist(beta_x_n_100, breaks = 40, freq = FALSE,
+     main = "Sampling distribution of X coefficient",
+     xlab = "Estimated coefficient on X")
+curve(dnorm(x, mean = mean(beta_x_n_100), sd = sd(beta_x_n_100)),
+      add = TRUE, col = "darkblue", lwd = 2)
+abline(v = 5, lty = 2)  
+
+```
+
+##(b) Compute the bootstrapped standard error for the coefficient of the treatment variable.
+
+```{r 1b}
+samples <- 1000 # number of bootstrap replicates
+n <- nrow(data)
+boot_beta <- numeric(samples) # storage
+
+for (b in 1:samples) {
+  idx <- sample(seq_len(n), size = n, replace = TRUE)
+  boot_beta[b] <- coef(lm(Y ~ X + Z, data = data[idx, ]))["X"]
+}
+
+boot_df <- data.frame(boot_beta = boot_beta)
+boot_summary <- data.frame(
+  estimate = coef(true_model)["X"],
+  boot_se  = sd(boot_beta),
+  ci_lower = as.numeric(quantile(boot_beta, 0.025)),
+  ci_upper = as.numeric(quantile(boot_beta, 0.975))
+)
+
+
+boot_summary$boot_se
+
+summary(true_model)$coefficients["X", "Std. Error"]
+
+ggplot(boot_df, aes(x = boot_beta)) +
+  geom_histogram(bins = 40, fill = "steelblue", colour = "white") +
+  geom_vline(aes(xintercept = estimate), data = boot_summary,
+             colour = "red", linewidth = 1) +
+  geom_vline(aes(xintercept = ci_lower), data = boot_summary,
+             colour = "darkorange", linetype = "dashed", linewidth = 1) +
+  geom_vline(aes(xintercept = ci_upper), data = boot_summary,
+             colour = "darkorange", linetype = "dashed", linewidth = 1) +
+  labs(title = "Bootstrap distribution of the X coefficient",
+       x = "Bootstrap coefficients on X", y = "Count") +
+  theme_bw()
+
+```
+
+##(c) Fit a model that omits the confounding variable. Repeat (a) for this new model and plot the sampling distribution of the treatment variable’s coefficient. How do your results differ? What does this imply about statistical tests based on a coefficient’s sampling distribution?
+
+## The results are different from the true model. The mean of the sampling distribution is not close to the true value of the coefficient, and the standard deviation is smaller than that of the true model. This implies that omitting a confounding variable can lead to biased estimates and incorrect inferences about the treatment effect.
+
+```{r 1c}
+sim_once_omit <- function(n = 500) {
+  design_mat <- mvrnorm(n, mu = mu, Sigma = vcov)
+  X <- design_mat[, 1]
+  Z <- design_mat[, 2]
+  Y <- -3 + 5 * X + 1.5 * Z + (rexp(n, rate = 0.5)-2)
+  
+  coef(lm(Y ~ X))["X"]  
+}
+
+set.seed(1000)
+beta_x_omit <- replicate(1000, sim_once_omit())
+
+mean(beta_x_omit)
+sd(beta_x_omit)
+
+sim_x_n_500 <- function(n = 500) {
+  design_mat <- mvrnorm(n, mu = mu, Sigma = vcov)
+  X <- design_mat[, 1]
+  Z <- design_mat[, 2]
+  Y <- -3 + 5 * X + 1.5 * Z + (rexp(n, rate = 0.5)-2)
+  
+  coef(lm(Y ~ X + Z))["X"]   
+}
+
+set.seed(1000)
+beta_x_n_500 <- replicate(1000, sim_x_n_500())
+
+mean(beta_x_n_500)
+sd(beta_x_n_500)
+
+hist(beta_x_n_500, breaks = 40, freq = FALSE, xlim = c(4.5, 6.8), ylim = c(0, 4.5),
+     col = rgb(0, 0, 1, 0.4), main = "True model vs. omitted Z",
+     xlab = "Estimated coefficient on X")
+hist(beta_x_omit, breaks = 40, freq = FALSE, add = TRUE,
+     col = rgb(1, 0, 0, 0.4))
+abline(v = 5, lty = 2, lwd = 2)   
+legend("topright", fill = c(rgb(0,0,1,0.4), rgb(1,0,0,0.4)),
+       legend = c("Y ~ X + Z", "Y ~ X"))
+
+```
+
+
+# Problem 2: Data Analysis - Use any dataset you like. It can be from the course materials, simulated, or drawn from another source. 
+
+## (a) Conduct a hypothesis test for a difference in means. You decide what the hypotheses are, whether to use a t-test or z-test, and the level of significance. Explain your decisions, and interpret your results both substantively and statistically. 
+
+## I chose a dataset from GitHub for our class (voting.csv) that contains information about whether a person voted and whether they received a message encouraging them to vote. I want to test whether receiving the message had an effect on the turnout rate.
+## H0: The mean turnout rate has no difference between those who received the message and those who did not.
+## H1: The mean turnout rate differs between the two groups (two-sided).
+## I use a t-test because the population standard deviation is unknown and must be estimated.With over 200,000 observations, the t-distribution is essentially normal. 
+## I set the significance level at 0.05. 
+
+## Statistically: the p-value is far below 0.05, so we reject the null hypothesis.
+## Substantively: turnout was 37.8% among those who received the message and 29.7% among those who did not, showing the difference of about 8.1 percentage points. This suggests the message increased turnout by about 8 percentage points.
+
+```{r 2a}
+vote <- read.csv("voting.csv")
+
+table(vote$message)
+
+t.test(voted ~ message, data = vote,
+       alternative = "two.sided", var.equal = FALSE, conf.level = 0.95)
+
+
+```
+
+
+
+
+## (b) Using the same data, fit a linear model. Interpret the coefficient, standard error, t-value, and p-value. 
+
+## The coefficient for the message is 0.081, which means that receiving the "yes" message is associated with an increase of 0.081 in the probability of voting, compared to receiving the "no" message. The standard error of the coefficient is 0.003, which measures how variant the coefficient estimate is. The t-value is 31.43, which is the ratio of the coefficient to its standard error. It means the estimate is about 31 standard errors away from zero. The p-value is smaller than 2e-16, which is less than the significance level of 0.05, indicating that we reject the null hypothesis and conclude that there is a statistically significant effect of the message on voting behavior.
+```{r 2b}
+model <- lm(voted ~ message, data = vote)
+summary(model)
+
+```
+
+
+## (c) Conduct a permutation test for your hypothesis. Plot the null distribution of the test statistic and mark your observed test statistic on the plot. Discuss your results, including how the permutation p-value compares with the p-values from (a) and (b). 
+
+## The null distribution is centered at zero and lies roughly between -0.01 and 0.01. The observed difference (0.081) is far to the right of every shuffled difference. Because none of the 1,000 shuffled differences was as extreme, the permutation p-value is < 0.001.The p-values from (a) and (b) are also essentially zero, so all three tests reject the null. 
+
+```{r 2c}
+set.seed(1000)
+
+obs_diff <- mean(vote$voted[vote$message == "yes"]) -
+            mean(vote$voted[vote$message == "no"])
+
+perm_diff <- replicate(1000, {
+  shuffled <- sample(vote$message)   ## shuffling the order of the message variable
+  mean(vote$voted[shuffled == "yes"]) - mean(vote$voted[shuffled == "no"])
+})
+
+perm_p <- mean(abs(perm_diff) >= abs(obs_diff))
+perm_p
+
+hist(perm_diff, breaks = 40, xlim = range(c(perm_diff, obs_diff)),
+     main = "Permutation null distribution",
+     xlab = "Difference in turnout (yes - no)")
+abline(v = obs_diff, col = "red", lwd = 2)
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
