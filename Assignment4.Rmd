@@ -1,0 +1,140 @@
+---
+title: "Assignment4"
+author: "Hyerim Kim"
+date: "2026-12-11"
+output:
+  pdf_document:
+    df_print: paged
+header-includes:
+  - \usepackage{fvextra}
+  - \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(ggplot2)
+library(dplyr)
+```
+
+## 1. Create the ordinal dependent variable from ft_immig by grouping together responses into five categories. Each category should span an equal range of the thermometer (20 points) and be assigned a number (e.g. 0 to 19 on the thermometer should be assigned to 1). Regress your new variable on ft_dem. Interpret the slope. 
+
+## The coefficient from the OLS regression is 0.016. This slope means that one point increase in the Democratic Party thermometer is associated with an average increase of 0.016 in the immigration-feeling category (on the 1–5 scale).
+```{r Qa}
+data <- read.csv("https://raw.githubusercontent.com/MLBurnham/pols_602_fall_2026/main/data/thermometers_hw04.csv")
+nrow(data)
+
+data <- data[!is.na(data$ft_immig) & !is.na(data$ft_dem), ]
+nrow(data) 
+
+
+data$immig5 <- floor(data$ft_immig / 20) + 1   
+data$immig5[data$immig5 == 6] <- 5  
+
+table(data$immig5)                         
+tapply(data$ft_immig, data$immig5, range) 
+
+model_a <- lm(immig5 ~ ft_dem, data = data)
+summary(model_a)
+
+```
+
+## 2. For each category number k from 2 to 5, create a new binary variable equal to 1 if the ordinal variable from (a) is greater than or equal to k. Regress each new variable on ft_dem. Report the four slopes. Do they differ? How do they relate to the slope in (a)?
+
+## Yes, they differ. The slope is the biggest when k = 4. The sum of the four slopes is the same with the one in (a). 
+
+
+```{r Qb}
+data$ge2 <- as.numeric(data$immig5 >= 2)
+data$ge3 <- as.numeric(data$immig5 >= 3)
+data$ge4 <- as.numeric(data$immig5 >= 4)
+data$ge5 <- as.numeric(data$immig5 >= 5)
+
+m2 <- lm(ge2 ~ ft_dem, data = data)
+m3 <- lm(ge3 ~ ft_dem, data = data)
+m4 <- lm(ge4 ~ ft_dem, data = data)
+m5 <- lm(ge5 ~ ft_dem, data = data)
+
+coef(m2)["ft_dem"]
+coef(m3)["ft_dem"]
+coef(m4)["ft_dem"]
+coef(m5)["ft_dem"]
+
+coef(model_a) ["ft_dem"] ## Slope in (a)
+
+
+```
+
+## 3. Plot the residuals against the fitted values for the model in (a), and for the binary model with k = 3. Is the variance of the errors constant? Describe what you see and why.
+
+## I see the variance of the errors in both models are not perfectly constant, which indicates the heteroskedasticity. In the binary model, the variance is p(1-p), so it depends on the changes in X. In the ordinal model, the variables are bounded and discrete, so I think this would be the reason why we see the variance of the errors that are not consistent. 
+
+```{r Qc}
+
+plot(fitted(model_a), resid(model_a),
+     xlab = "Fitted values", ylab = "Residuals",
+     main = "Model (a): Ordinal DV")
+abline(h = 0) ## Plotting the residuals against the fitted values for the model in (a)
+
+plot(fitted(m3), resid(m3),
+     xlab = "Fitted values", ylab = "Residuals",
+     main = "Model (k = 3): Binary Model")
+abline(h = 0) ## Plotting the residuals against the fitted values for the model when k = 3
+
+```
+
+
+## 4. Write a loop that divides ft_immig into K equal-width categories over K = 3, 5, 10, 50, and 100 and then regresses the category number on ft_dem. Convert the slope back to thermometer points (the slope multiplied by 100 / K), and then report it along with the R-squared. Compare these to the regression of the raw thermometer on ft_dem. What happens as K increases, and what does this imply about treating ordinal data as numeric?
+
+## As K increases, the slope and R-squared values are getting closer to the regression of the raw thermometer on ft_dem. This implies that treating ordinal data as numeric can be reasonable when the number of categories is large enough, as it approximates the behavior of continuous data.
+
+```{r Qd}
+
+for (K in c(3, 5, 10, 50, 100)) {
+  width <- 100 / K                          
+
+  cat_K <- floor(data$ft_immig / width) + 1 
+  cat_K[cat_K == K + 1] <- K               
+
+  m <- lm(cat_K ~ data$ft_dem)              
+
+  slope <- coef(m)[2]                      
+  slope_therm <- slope * 100 / K            
+  r2 <- summary(m)$r.squared                
+
+  print(c(K = K, slope_therm = slope_therm, r2 = r2))
+}
+
+m_raw <- lm(ft_immig ~ ft_dem, data = data)
+coef(m_raw)[2]
+summary(m_raw)$r.squared
+
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
