@@ -1,0 +1,215 @@
+---
+title: "Assignment3"
+author: "Hyerim Kim"
+date: "2026-12-11"
+output:
+  pdf_document:
+    df_print: paged
+header-includes:
+- \usepackage{fvextra}
+- \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(tidyverse)
+library(ggplot2)
+library(dplyr)
+```
+
+# Part1. Paper Analysis
+
+## 1. Research Goals. Is the goal of the study causal inference, description, prediction, or something else? Have the authors clearly stated their goals? Describe any strengths or weaknesses in how the authors articulate their research objectives. \
+
+
+* A. Their research goal is causal inference since they want to examine if the effect of the legislative voting on vote shares and re-elected probability does exist. They try to answer the question: Should a typical member be concerned about the electoral ramifications of legislative voting?. They didn't clearly stated their goals by using the word "causal effect" or "causal inference", but clearly stated what question they seek to answer. I think their strengths in articulation would be explaining the gap to address between the previous literature. For example, they point out the inconsistent findings resulted from omitted variables in the existing literature. The weaknesses in their articulation would be that they mixed the word, such as relationship, accountability, and effect without clearly stating if they try to examine the causal effects. \
+
+
+## 2. Estimands. Have the authors sufficiently defined their theoretical and empirical estimands? Discuss what these estimands are and explain how the authors could clarify them if necessary. \
+
+* A. The authors explain their theoretical and empirical estimands, but a few ambiguity remain. Their theoretical estimand would be the changes in votes share or the probability of reelection as an incumbent votes toward ideologically extreme point. The population is typical House member between 1956-1996. Their empirical estimands would be the coefficients of Roll-Call Ideological Extremity. They didn't explain what the counterfactual is. For example, the authors could have stated the expected outcome when an incumbent didn't vote extremely. Moreover, their unit of analysis is member-election, but they didn't clearly state if they examine within or between the units. \
+
+## 3. Identification Strategy. The way you connect your theoretical estimand to your empirical estimand is known as identification. In other words, what does the research do to ensure that the empirical estimand is a good measure of the theoretical estimand? Describe the authors’ identification strategy. 
+
+* A. The authors didn't state their identifying assumption explicitly. For Equation 1, they included several control variables. I guess they implicitly assumed that when we control enough characteristics of incumbents, we can treat them as comparable units. For equation 2 and 3, they employed the model called an endogenous switching regime regression. They explain this technique has been used in political science literature and has similar function to the instrumental variables approach. To relieve the endogeneity issue of Safety, they use Freshman(t-1) as an instrument. In the first-stage equation, the binary indicator Safety is regressed on determinants of the previous election. In the second-stage equation,they regress Incumbent Won that indicates if incumbent won reelection on determinants of the current election. They seek to show that if Safe incumbent vote extremely, they also experience less probability of reelection. \
+
+
+## 4. Assessment of Findings. Provide an overall assessment of the paper and its conclusions. Does the identification strategy support the authors’ claims? For example, could the regression coefficients be credibly interpreted as causal effects if causal inference is the goal? Does the model adequately represent the real-world data-generating process? Does the data credibly measure the phenomena being studied?
+
+* A. They show the findings that the more extremely an incumbent vote, the less their vote share got, and that as an incumbent votes extremely, their probability of reelection get lowered, which also affect a safe incumbent. So they conclude that House member has an electoral accountability for their legislative voting. The reason why a safe incumbent is safe is partly because they could vote moderately. For their identification strategy, I think the way they controlled many available variables is not enough to support the authors' claims. Although controlling the confounders is important, this estimates the causal effect holding other variables constant. In real-world, we are less likely to observe the phenomenon, such as that the incumbents have very similar characteristics. Moreover, I am not sure this finding could be generalized these days since it reflects the data-generating process for the specific past period (1956-1996), so it might be hard to apply this theory or findings these days when political circumstances have significantly changed. \
+
+## 5. Broader Contribution. Despite any weaknesses, can this research still inform our understanding of the world? If so, how?
+
+* A. Despite their weaknesses, I believe they can still contribute to our understanding of the world. They confirmed the mechanism where voters can hold elites accountable for their actions. The ability to hold accountability is critical factor of democracy. They also show that safety of an incumbent itself derives from a member’s roll-call positions. So, I think although their identification strategy does not strongly prove the causal effect, their findings are also consistently shown patterns. \
+
+
+
+# Part2. Data Analysis
+
+## (a)
+```{r Qa}
+df <- read.csv("thermometers_hw03.csv")
+df <- df[!is.na(df$ft_police) & !is.na(df$ft_muslim), ]
+df$party_id <- relevel(factor(df$party_id), ref = "Democrat")
+
+nrow(df)
+table(df$party_id)
+```
+
+## (b)
+
+* The intercept (67.83) is the average police thermometer rating among Democrats. Each coefficient is the difference between that party's average rating and the Democratic average. Independents rate the police 6.09 points warmer than Democrats on average. Respondents who are not sure of their party rate the police 3.49 points warmer than Democrats. Respondents identifying with another party rate the police 4.23 points warmer than Democrats. Republicans rate the police 19.61 points warmer than Democrats. 
+
+* Because the model contains only the party indicators, each party's sample mean can be recovered from the coefficients. The Democratic mean equals the intercept. Every other party's mean equals the intercept plus that party's coefficient. 
+```{r Qb}
+m_b <- lm(ft_police ~ party_id, data = df)
+summary(m_b)
+
+b <- coef(m_b)
+recovered <- c(Democrat = unname(b["(Intercept)"]),
+               b["(Intercept)"] + b[-1])
+names(recovered) <- levels(df$party_id)
+recovered
+
+tapply(df$ft_police, df$party_id, mean)
+
+```
+
+## (c) 
+
+* In the pooled regression, the coefficient on ft_muslim is -0.085. In the party fixed effects model, the coefficient is 0.017. The coefficients differ because the latter gives each party its own intercept, which absorbs all differences in average levels between parties. Party fixed effects remove all confounders that are constant within a party. 
+```{r Qc}
+# Pooled model: ignores party membership
+m_pool <- lm(ft_police ~ ft_muslim, data = df)
+
+# Party fixed effects model: adds party_id (separate intercept for each party)
+m_fe <- lm(ft_police ~ ft_muslim + party_id, data = df)
+
+# Coefficient on ft_muslim in each model
+coef(summary(m_pool))["ft_muslim", ]
+coef(summary(m_fe))["ft_muslim", ]
+```
+
+
+## (d)
+
+* The coefficients from the both models are the same (0.017). 
+
+* About 83.7% of the total variance of ft_muslim is within-party variance; the remaining 16.3% is between-party variance. The fixed effects estimator uses only the within-party variance, that is, how much each respondent's ft_muslim differs from the mean of their own party. The between-party variance is discarded. Demeaning sets every party's mean to zero, so differences in average ft_muslim across parties contribute nothing to the estimated coefficient. This is why the negative pooled relationship disappears in the fixed effects model.
+
+```{r Qd}
+# Subtract each respondent's party mean (demeaning)
+# ave() returns the party mean for each respondent
+df$police_dm <- df$ft_police - ave(df$ft_police, df$party_id)
+df$muslim_dm <- df$ft_muslim - ave(df$ft_muslim, df$party_id)
+
+# Regress demeaned ft_police on demeaned ft_muslim
+m_dm <- lm(police_dm ~ muslim_dm, data = df)
+coef(summary(m_dm))
+
+# Compare with the party FE coefficient from (c)
+coef(summary(m_fe))["ft_muslim", ]
+
+# Variance decomposition of ft_muslim (sums of squares)
+total_ss  <- sum((df$ft_muslim - mean(df$ft_muslim))^2)  # total variance
+within_ss <- sum(df$muslim_dm^2)                          # within-party variance
+within_share  <- within_ss / total_ss
+between_share <- 1 - within_share
+c(within = within_share, between = between_share)
+
+
+```
+
+
+
+
+## (e)
+
+* The coefficient on ft_muslim is -0.085 in the pooled model, 0.017 in the party fixed effects model, and -0.080 in the neighborhood fixed effects model. 
+
+* A fixed effects model estimates the coefficient using only the variation within groups. The pooled model uses all of the variance in ft_muslim. The party fixed effects model keeps 83.7% of it (from (d)), so the standard error rises only slightly. With 600 neighborhoods, the neighborhood fixed effects absorb most of the variation in ft_muslim: only 15.5% of its variance is within neighborhoods. As a result, the standard error is about 2.5 times larger than in the pooled model. 
+
+* This shows the cost of fixed effects. They remove confounding from anything constant within groups, but they do so by throwing away the between-group variation. The less information remains, and the less precise the estimate becomes. Fixed effects trade lower bias for higher variance.
+
+```{r Qe}
+# Neighborhood fixed effects model
+m_nb <- lm(ft_police ~ ft_muslim + factor(neighborhood), data = df)
+
+# Coefficient and standard error on ft_muslim in the three models
+get_est <- function(m) coef(summary(m))["ft_muslim", c("Estimate", "Std. Error")]
+rbind(pooled   = get_est(m_pool),
+      party_fe = get_est(m_fe),
+      nbhd_fe  = get_est(m_nb))
+
+# Within-neighborhood share of the variance of ft_muslim (compare with (d))
+df$muslim_dm_nb <- df$ft_muslim - ave(df$ft_muslim, df$neighborhood)
+sum(df$muslim_dm_nb^2) / total_ss
+
+```
+
+## (f)
+
+* Adding educ, race, and sex to the party fixed effects model increases the coefficient on ft_muslim from 0.017 to 0.044. This change means that the party fixed effects did not control for confounding by these variables. Fixed effects remove only confounders that are constnat within a party. Education, race, and sex vary across respondents within the same party. If they are related to both ft_muslim and ft_police within parties, they still bias the fixed effects estimate. This change indicates that they were confounding the within-party relationship.
+
+* If the coefficient had not changed, we could conclude that education, race, and sex do not confound the within-party relationship between ft_muslim and ft_police. We could not conclude that the party fixed effects had controlled for them. 
+
+```{r Qf}
+# Party FE model with educ, race, and sex as controls
+m_f <- lm(ft_police ~ ft_muslim + party_id + educ + race + sex, data = df)
+
+# Compare the coefficient on ft_muslim with the party FE model from (c)
+coef(summary(m_fe))["ft_muslim", ]
+coef(summary(m_f))["ft_muslim", ]
+```
+
+
+## (g)
+
+* Allowing the slope to differ by party gives estimated slopes on ft_muslim of 0.052 for Democrats, -0.024 for Independents, 0.326 for "Not sure," -0.132 for "Other," and 0.041 for Republicans.
+
+* The F-test comparing the party fixed effects model with the interaction model rejects the null hypothesis that the slope is the same in every party. In terms of statistical significance, the common-slope restriction is not supported.
+
+* The size of the differences is small. R squared rises from 0.011 in the pooled model to 0.103 with party fixed effects. Most of that gain comes from letting the intercepts differ. Adding party-specific slopes raises R squared only to 0.106, and RMSE falls only from 23.29 to 23.24 points on a 0-100 scale. The three large parties, which make up 97% of the sample, have slopes close to zero. Overall, the slope differences are statistically significant but substantively small. 
+
+```{r Qg}
+# Interaction model: slope on ft_muslim differs by party
+m_int <- lm(ft_police ~ ft_muslim * party_id, data = df)
+summary(m_int)
+
+# Slope for each party: Democrat = main effect,
+# other parties = main effect + interaction term
+bi <- coef(m_int)
+lv <- levels(df$party_id)
+slopes <- c(bi["ft_muslim"],
+            sapply(lv[-1], function(l) bi["ft_muslim"] + bi[paste0("ft_muslim:party_id", l)]))
+names(slopes) <- lv
+slopes
+
+# F-test: H0 = same slope in every party 
+anova(m_fe, m_int)
+
+# R-squared and RMSE for the three models
+rmse <- function(m) sqrt(mean(resid(m)^2))
+models <- list(pooled = m_pool, party_fe = m_fe, interaction = m_int)
+data.frame(model = names(models),
+           r_squared = sapply(models, function(m) summary(m)$r.squared),
+           rmse      = sapply(models, rmse))
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
